@@ -38,6 +38,26 @@ export interface Doctor {
   createdAt: string;
 }
 
+export interface DoctorDetail {
+  _id: string;
+  userId: string;
+  name: string;
+  image?: string | null;
+  professionalTitle: string;
+  specialization: string;
+  qualifications?: string[];
+  experienceYears: number;
+  department: DoctorDepartment;
+  clinicName?: string | null;
+  consultationFee: number;
+  consultationModes?: string[];
+  location?: DoctorLocation;
+  averageRating: number;
+  totalRatings: number;
+  isVerified: boolean;
+  createdAt: string;
+}
+
 export interface DoctorCatalogResponse {
   success: boolean;
   message: string;

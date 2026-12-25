@@ -12,6 +12,8 @@ export const doctorKeys = {
   all: ["doctors"] as const,
   list: (params: DoctorQueryParams) =>
     [...doctorKeys.all, "list", params] as const,
+  detail: (doctorId: string) =>
+    [...doctorKeys.all, "detail", doctorId] as const,
 };
 
 export function useDoctors(params: DoctorQueryParams = {}) {

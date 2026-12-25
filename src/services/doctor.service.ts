@@ -1,8 +1,9 @@
 import { apiFetch } from "@/lib/api-client";
-import type { Pagination } from "@/types/api";
+import type { ApiResponse, Pagination } from "@/types/api";
 import type {
   Doctor,
   DoctorCatalogResponse,
+  DoctorDetail,
   DoctorQueryParams,
 } from "@/types/doctor";
 
@@ -59,4 +60,15 @@ export async function getDoctors(
       limit: params.limit ?? EMPTY_PAGINATION.limit,
     },
   };
+}
+
+export async function getDoctorDetail(
+  doctorId: string
+): Promise<DoctorDetail> {
+  const normalizedId = doctorId.trim();
+  const response = await apiFetch<ApiResponse<DoctorDetail>>(
+    `/doctors/${encodeURIComponent(normalizedId)}`
+  );
+
+  return response.data;
 }

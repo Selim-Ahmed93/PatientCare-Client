@@ -280,7 +280,6 @@ export function DoctorsCatalog() {
                   <DoctorCard
                     key={doctor.userId}
                     doctor={doctor}
-                    showProfileLink={false}
                   />
                 ))}
               </div>
