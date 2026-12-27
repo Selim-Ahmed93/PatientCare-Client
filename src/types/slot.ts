@@ -46,3 +46,20 @@ export interface DoctorSlotQueryParams {
   page?: number;
   limit?: number;
 }
+
+export interface OperatorSlot extends DoctorSlot {
+  doctorId?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface SlotMutationInput {
+  startAt: string;
+  endAt: string;
+  timeZone: string;
+  consultationFee: number;
+  consultationMode: SlotConsultationMode;
+}
+
+export type CreateSlotInput = SlotMutationInput;
+export type UpdateSlotInput = SlotMutationInput;
