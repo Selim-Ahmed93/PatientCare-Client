@@ -43,6 +43,16 @@ export function Header() {
   const displayName = user?.name?.trim() || user?.email || "Account";
   const roleLabel = user ? getRoleLabel(user.role) : null;
   const initials = getUserInitials(displayName);
+  const normalizedRole = (user?.role ?? "").trim().toUpperCase();
+  const accountNavItem =
+    normalizedRole === "USER"
+      ? { label: "My Appointments", href: "/appointments" }
+      : normalizedRole === "OPERATOR"
+        ? { label: "Manage Slots", href: "/operator/slots" }
+        : null;
+  const navigationItems = accountNavItem
+    ? [...mainNavItems, accountNavItem]
+    : mainNavItems;
 
   return (
     <header className="sticky top-0 z-50 border-b border-border/70 bg-white/85 backdrop-blur-md supports-[backdrop-filter]:bg-white/75">
@@ -53,7 +63,7 @@ export function Header() {
           aria-label="Main navigation"
           className="hidden items-center gap-1 lg:flex"
         >
-          {mainNavItems.map((item) => (
+          {navigationItems.map((item) => (
             <Link
               key={item.href}
               href={item.href}
@@ -176,7 +186,7 @@ export function Header() {
             className="mx-auto max-h-[calc(100dvh-4rem)] max-w-7xl overflow-y-auto px-4 py-4 sm:px-6"
           >
             <ul className="flex flex-col gap-1">
-              {mainNavItems.map((item) => (
+              {navigationItems.map((item) => (
                 <li key={item.href}>
                   <Link
                     href={item.href}
