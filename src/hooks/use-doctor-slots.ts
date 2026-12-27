@@ -26,6 +26,7 @@ export const slotKeys = {
       consultationMode?: SlotConsultationMode;
     }
   ) => [...slotKeys.all, "doctor", doctorId, filters] as const,
+  me: () => [...slotKeys.all, "me"] as const,
 };
 
 export function useDoctorSlots(

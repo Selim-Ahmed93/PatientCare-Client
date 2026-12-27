@@ -1,16 +1,22 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import {
+  AlertCircle,
   CalendarClock,
   CalendarDays,
   CalendarX2,
   LoaderCircle,
+  LogIn,
   RotateCcw,
   SearchX,
+  ShieldAlert,
 } from "lucide-react";
+import { toast } from "sonner";
 
+import { BookingReviewPanel } from "@/components/appointments/booking-review-panel";
 import { DoctorSlotCard } from "@/components/doctors/doctor-slot-card";
 import { DoctorSlotsSkeleton } from "@/components/doctors/doctor-slots-skeleton";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -24,11 +30,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useCreateAppointment } from "@/hooks/use-appointments";
 import { useDoctorSlots } from "@/hooks/use-doctor-slots";
+import { ApiError } from "@/lib/api-client";
+import { authClient } from "@/lib/auth-client";
+import { isAccountActive } from "@/lib/auth-display";
+import { buildAuthHref } from "@/lib/auth-redirect";
 import { formatSlotDate, groupSlotsByDate } from "@/lib/slot-format";
 import { cn } from "@/lib/utils";
 import type { DoctorDetail } from "@/types/doctor";
-import type { SlotConsultationModeFilter } from "@/types/slot";
+import type {
+  DoctorSlot,
+  SlotConsultationModeFilter,
+} from "@/types/slot";
 
 const SLOT_MODE_FILTER_OPTIONS: Array<{
   value: SlotConsultationModeFilter;
@@ -62,9 +76,47 @@ export function DoctorAvailability({
   const modeSelectId = useId();
   const headingId = useId();
 
+  const router = useRouter();
+  const pathname = usePathname();
+  const { data: session, isPending: sessionPending } =
+    authClient.useSession();
+  const createAppointmentMutation = useCreateAppointment();
+
+  const bookingPanelRef = useRef<HTMLDivElement>(null);
+  const previousSelectedSlotIdRef = useRef<string | null>(null);
+  const submittingRef = useRef(false);
+
   const [dateFilter, setDateFilter] = useState("");
   const [modeFilter, setModeFilter] =
     useState<SlotConsultationModeFilter>("ALL");
+  const [slotSelection, setSlotSelection] = useState<{
+    slot: DoctorSlot;
+    userId: string;
+  } | null>(null);
+  const [bookingError, setBookingError] = useState<string | null>(
+    null
+  );
+  const [showSignInLink, setShowSignInLink] = useState(false);
+  const [bookingNotice, setBookingNotice] = useState<string | null>(
+    null
+  );
+
+  const user = session?.user ?? null;
+  const normalizedRole = (user?.role ?? "").trim().toUpperCase();
+  const isPatient = Boolean(
+    user && isAccountActive(user) && normalizedRole === "USER"
+  );
+  const canSelectSlots = !sessionPending && isPatient;
+  const selectedSlot =
+    slotSelection &&
+    isPatient &&
+    user &&
+    slotSelection.userId === user.id
+      ? slotSelection.slot
+      : null;
+  const doctorPagePath = pathname || `/doctors/${doctorId}`;
+  const loginHref = buildAuthHref("/login", doctorPagePath);
+  const registerHref = buildAuthHref("/register", doctorPagePath);
 
   const {
     data,
@@ -98,16 +150,149 @@ export function DoctorAvailability({
   const remaining = Math.max(total - slots.length, 0);
   const hasLoadedData = Boolean(data);
 
+  useEffect(() => {
+    const currentId = selectedSlot?._id ?? null;
+    const previousId = previousSelectedSlotIdRef.current;
+    previousSelectedSlotIdRef.current = currentId;
+
+    if (currentId && currentId !== previousId) {
+      const prefersReducedMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
+
+      bookingPanelRef.current?.scrollIntoView({
+        behavior: prefersReducedMotion ? "auto" : "smooth",
+        block: "nearest",
+      });
+    }
+  }, [selectedSlot]);
+
+  const resetBookingState = () => {
+    setSlotSelection(null);
+    setBookingError(null);
+    setShowSignInLink(false);
+  };
+
+  const handleDateChange = (value: string) => {
+    setDateFilter(value);
+    setBookingNotice(null);
+    resetBookingState();
+  };
+
   const handleModeChange = (value: unknown) => {
     if (isSlotModeFilter(value)) {
       setModeFilter(value);
+      setBookingNotice(null);
+      resetBookingState();
     }
   };
 
   const clearFilters = () => {
     setDateFilter("");
     setModeFilter("ALL");
+    setBookingNotice(null);
+    resetBookingState();
   };
+
+  const handleSelectSlot = (slot: DoctorSlot) => {
+    if (!canSelectSlots || !user) {
+      return;
+    }
+
+    setBookingNotice(null);
+    setBookingError(null);
+    setShowSignInLink(false);
+    setSlotSelection((current) =>
+      current &&
+      current.userId === user.id &&
+      current.slot._id === slot._id
+        ? null
+        : { slot, userId: user.id }
+    );
+  };
+
+  const handleClearSelection = () => {
+    if (createAppointmentMutation.isPending) {
+      return;
+    }
+
+    resetBookingState();
+  };
+
+  const handleConfirmBooking = () => {
+    if (
+      !selectedSlot ||
+      !canSelectSlots ||
+      createAppointmentMutation.isPending ||
+      submittingRef.current
+    ) {
+      return;
+    }
+
+    submittingRef.current = true;
+    setBookingError(null);
+    setShowSignInLink(false);
+    setBookingNotice(null);
+
+    createAppointmentMutation.mutate(
+      { slotId: selectedSlot._id },
+      {
+        onSuccess: (appointment) => {
+          submittingRef.current = false;
+          setSlotSelection(null);
+          setBookingError(null);
+          setShowSignInLink(false);
+          toast.success(
+            "Slot reserved. Review the appointment status and hold expiry."
+          );
+          router.push(
+            `/appointments/${encodeURIComponent(appointment._id)}`
+          );
+        },
+        onError: (error) => {
+          submittingRef.current = false;
+
+          const status =
+            error instanceof ApiError ? error.status : 0;
+          const message =
+            error instanceof ApiError && error.message
+              ? error.message
+              : "Unable to reserve this slot. Please try again.";
+
+          if (status === 401) {
+            setBookingError(
+              "Your session has expired. Sign in again to continue booking this slot."
+            );
+            setShowSignInLink(true);
+            return;
+          }
+
+          if (status === 404 || status === 409) {
+            setBookingNotice(
+              `${message} Available slots have been refreshed. Choose another slot.`
+            );
+            setSlotSelection(null);
+            setBookingError(null);
+            setShowSignInLink(false);
+            return;
+          }
+
+          setBookingError(message);
+        },
+      }
+    );
+  };
+
+  const bookingAccessMessage =
+    !sessionPending && !isPatient
+      ? !user
+        ? "Sign in with a patient account to select a slot and book an appointment."
+        : !isAccountActive(user)
+          ? "Your account is inactive or suspended, so slot booking is unavailable."
+          : normalizedRole === "OPERATOR"
+            ? "Only patient accounts can book appointments. Operators can manage availability from Manage Slots."
+            : "Administrator accounts cannot book patient appointments."
+      : null;
 
   let resultSummary = "Loading available slots...";
 
@@ -173,7 +358,7 @@ export function DoctorAvailability({
             type="date"
             value={dateFilter}
             onChange={(event) =>
-              setDateFilter(event.target.value)
+              handleDateChange(event.target.value)
             }
             className="h-11 rounded-xl border-border bg-white px-3 text-sm shadow-xs"
           />
@@ -224,6 +409,100 @@ export function DoctorAvailability({
       </div>
 
       <div className="mt-6">
+        {bookingAccessMessage ? (
+          <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-border/70 bg-background/70 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5">
+              {user ? (
+                <ShieldAlert
+                  aria-hidden="true"
+                  className="mt-0.5 size-4 shrink-0 text-primary"
+                />
+              ) : (
+                <LogIn
+                  aria-hidden="true"
+                  className="mt-0.5 size-4 shrink-0 text-primary"
+                />
+              )}
+              <p className="text-sm leading-6 text-muted-foreground">
+                {bookingAccessMessage}
+              </p>
+            </div>
+            {!user ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href={loginHref}
+                  prefetch={false}
+                  className={cn(
+                    buttonVariants({ size: "sm" }),
+                    "h-9 rounded-lg px-3.5 text-sm font-semibold"
+                  )}
+                >
+                  Sign in to book
+                </Link>
+                <Link
+                  href={registerHref}
+                  prefetch={false}
+                  className={cn(
+                    buttonVariants({
+                      variant: "outline",
+                      size: "sm",
+                    }),
+                    "h-9 rounded-lg bg-white px-3.5 text-sm font-semibold"
+                  )}
+                >
+                  Create account
+                </Link>
+              </div>
+            ) : normalizedRole === "OPERATOR" ? (
+              <Link
+                href="/operator/slots"
+                prefetch={false}
+                className={cn(
+                  buttonVariants({
+                    variant: "outline",
+                    size: "sm",
+                  }),
+                  "h-9 w-fit rounded-lg bg-white px-3.5 text-sm font-semibold"
+                )}
+              >
+                Manage slots
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
+
+        {bookingNotice ? (
+          <div
+            role="alert"
+            className="mb-5 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/80 px-3.5 py-3 text-sm text-amber-900"
+          >
+            <AlertCircle
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0"
+            />
+            <p className="leading-5">{bookingNotice}</p>
+          </div>
+        ) : null}
+
+        {selectedSlot && canSelectSlots && user ? (
+          <div ref={bookingPanelRef} className="mb-6 scroll-mt-24">
+            <BookingReviewPanel
+              slot={selectedSlot}
+              doctor={doctor}
+              patientName={
+                user.name?.trim() || user.email || "Patient"
+              }
+              patientEmail={user.email}
+              isSubmitting={createAppointmentMutation.isPending}
+              errorMessage={bookingError}
+              showSignInLink={showSignInLink}
+              loginHref={loginHref}
+              onConfirm={handleConfirmBooking}
+              onClearSelection={handleClearSelection}
+            />
+          </div>
+        ) : null}
+
         <p
           role="status"
           aria-live="polite"
@@ -332,6 +611,14 @@ export function DoctorAvailability({
                             <DoctorSlotCard
                               slot={slot}
                               baseFee={doctor?.consultationFee}
+                              selected={
+                                selectedSlot?._id === slot._id
+                              }
+                              onSelect={
+                                canSelectSlots
+                                  ? handleSelectSlot
+                                  : undefined
+                              }
                             />
                           </li>
                         ))}
@@ -394,9 +681,10 @@ export function DoctorAvailability({
                   aria-hidden="true"
                   className="mt-0.5 size-3.5 shrink-0 text-primary"
                 />
-                Appointment booking is not available in this
-                phase. Slots are shown for planning only and are
-                not reserved by viewing them.
+                Viewing or selecting a slot does not reserve it.
+                Reserving a slot creates an appointment awaiting
+                payment and holds the slot temporarily until the
+                hold expires.
               </p>
             </>
           )}

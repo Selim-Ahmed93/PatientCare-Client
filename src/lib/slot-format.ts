@@ -16,9 +16,9 @@ const SLOT_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
   hour12: true,
 };
 
-export interface SlotDateGroup {
+export interface SlotDateGroup<T extends DoctorSlot = DoctorSlot> {
   dateKey: string;
-  slots: DoctorSlot[];
+  slots: T[];
 }
 
 export function parseSlotDateKey(dateKey: string): Date | null {
@@ -85,10 +85,10 @@ export function formatSlotTimeRange(slot: DoctorSlot): string {
   return `${start} – ${end}`;
 }
 
-export function groupSlotsByDate(
-  slots: DoctorSlot[]
-): SlotDateGroup[] {
-  const groups = new Map<string, DoctorSlot[]>();
+export function groupSlotsByDate<T extends DoctorSlot>(
+  slots: T[]
+): SlotDateGroup<T>[] {
+  const groups = new Map<string, T[]>();
 
   for (const slot of slots) {
     const key = slot.dateKey || "unknown";
