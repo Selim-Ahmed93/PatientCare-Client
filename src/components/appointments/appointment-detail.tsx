@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   CalendarClock,
@@ -23,6 +23,7 @@ import { AppointmentCancellation } from "@/components/appointments/appointment-c
 import { AppointmentStatusBadge } from "@/components/appointments/appointment-status-badge";
 import { HoldExpiryDisplay } from "@/components/appointments/hold-expiry";
 import { RoleGate } from "@/components/auth/role-gate";
+import { CheckoutButton } from "@/components/payments/checkout-button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -118,6 +119,8 @@ function AppointmentDetailContent({
 }: {
   appointmentId: string;
 }) {
+  const searchParams = useSearchParams();
+  const checkoutFailed = searchParams.get("checkout") === "failed";
   const isValidId = OBJECT_ID_PATTERN.test(appointmentId);
   const detailQuery = useAppointmentDetail(isValidId ? appointmentId : "");
   const appointment = detailQuery.data;
@@ -328,11 +331,30 @@ function AppointmentDetailContent({
               </>
             ) : (
               <>
-                This reservation is awaiting payment. The slot is
-                held temporarily until the hold expires. Payment is
-                not processed in this interface.
+                This reservation is awaiting payment. The slot is held
+                temporarily until the hold expires. Continue to secure
+                Stripe Checkout before the hold expires; your appointment
+                is confirmed only after the Backend verifies Stripe&apos;s
+                payment webhook.
               </>
             )}
+          </p>
+        </div>
+      ) : null}
+
+      {checkoutFailed && isPendingPayment ? (
+        <div
+          role="alert"
+          className="mt-3 flex items-start gap-2.5 rounded-2xl border border-destructive/25 bg-destructive/5 px-4 py-3.5 text-sm leading-6 text-destructive"
+        >
+          <AlertCircle
+            aria-hidden="true"
+            className="mt-1 size-4 shrink-0"
+          />
+          <p>
+            {holdIsExpired
+              ? "Secure checkout couldn't be started automatically, and the payment hold has now expired. Refresh to check the latest Backend status."
+              : "Your slot is reserved, but secure checkout couldn't be started automatically. Select Pay now to try again before the hold expires."}
           </p>
         </div>
       ) : null}
@@ -553,7 +575,7 @@ function AppointmentDetailContent({
                 {isPendingPayment
                   ? holdIsExpired
                     ? "This pending reservation cannot be cancelled because its hold has expired. The appointment will show Expired once the backend expiration process updates it."
-                    : "The slot is temporarily reserved while awaiting payment. You can cancel before the hold expires."
+                    : "The slot is temporarily reserved while awaiting payment. Complete secure checkout before the hold expires; payment is confirmed only after the Backend verifies Stripe's webhook. You can cancel before the hold expires."
                   : normalizedStatus === "CONFIRMED"
                     ? "This appointment is confirmed. Cancellation is not available for confirmed appointments in this interface."
                     : normalizedStatus === "CANCELLED"
@@ -577,6 +599,21 @@ function AppointmentDetailContent({
                       status={appointment.status}
                     />
                   </div>
+                </div>
+              ) : null}
+
+              {isPendingPayment && !holdIsExpired ? (
+                <div className="mt-4">
+                  <CheckoutButton
+                    appointmentId={appointment._id}
+                    label="Pay now"
+                    buttonClassName="h-10"
+                  />
+                  <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                    You&apos;ll be redirected to Stripe&apos;s secure
+                    checkout. Payment confirmation is processed by the
+                    Backend after Stripe sends a verified webhook.
+                  </p>
                 </div>
               ) : null}
 

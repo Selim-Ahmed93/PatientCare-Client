@@ -92,7 +92,10 @@ export function useAppointmentHistory(
   });
 }
 
-export function useAppointmentDetail(appointmentId: string) {
+export function useAppointmentDetail(
+  appointmentId: string,
+  refetchIntervalMs = 15_000
+) {
   const normalizedId = appointmentId.trim();
 
   return useQuery<Appointment, Error>({
@@ -103,7 +106,7 @@ export function useAppointmentDetail(appointmentId: string) {
     refetchInterval: (query) =>
       normalizeAppointmentStatus(query.state.data?.status) ===
       "PENDING_PAYMENT"
-        ? 15_000
+        ? refetchIntervalMs
         : false,
     retry: shouldRetryQuery,
   });

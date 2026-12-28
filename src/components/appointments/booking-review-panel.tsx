@@ -29,6 +29,7 @@ interface BookingReviewPanelProps {
   patientName: string;
   patientEmail: string;
   isSubmitting: boolean;
+  submittingLabel?: string;
   errorMessage: string | null;
   showSignInLink?: boolean;
   loginHref: string;
@@ -42,6 +43,7 @@ export function BookingReviewPanel({
   patientName,
   patientEmail,
   isSubmitting,
+  submittingLabel = "Reserving slot...",
   errorMessage,
   showSignInLink = false,
   loginHref,
@@ -192,9 +194,11 @@ export function BookingReviewPanel({
           className="mt-0.5 size-3.5 shrink-0"
         />
         Confirming reserves this slot and creates an appointment with
-        status <strong className="font-semibold">Pending payment</strong>.
-        No payment is processed here. The confirmation page will show
-        the reservation status and hold expiry.
+        status <strong className="font-semibold">Pending payment</strong>,
+        then opens secure Stripe Checkout so you can pay. Your appointment
+        is confirmed only after the Backend verifies Stripe&apos;s payment
+        webhook. If checkout doesn&apos;t open, you can start payment from
+        the appointment page before the hold expires.
       </p>
 
       <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
@@ -211,7 +215,7 @@ export function BookingReviewPanel({
                 aria-hidden="true"
                 className="size-4 animate-spin"
               />
-              Reserving slot...
+              {submittingLabel}
             </>
           ) : (
             <>

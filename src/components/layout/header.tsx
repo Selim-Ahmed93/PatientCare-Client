@@ -44,15 +44,16 @@ export function Header() {
   const roleLabel = user ? getRoleLabel(user.role) : null;
   const initials = getUserInitials(displayName);
   const normalizedRole = (user?.role ?? "").trim().toUpperCase();
-  const accountNavItem =
+  const accountNavItems =
     normalizedRole === "USER"
-      ? { label: "My Appointments", href: "/appointments" }
+      ? [
+          { label: "My Appointments", href: "/appointments" },
+          { label: "Payment History", href: "/payments" },
+        ]
       : normalizedRole === "OPERATOR"
-        ? { label: "Manage Slots", href: "/operator/slots" }
-        : null;
-  const navigationItems = accountNavItem
-    ? [...mainNavItems, accountNavItem]
-    : mainNavItems;
+        ? [{ label: "Manage Slots", href: "/operator/slots" }]
+        : [];
+  const navigationItems = [...mainNavItems, ...accountNavItems];
 
   return (
     <header className="sticky top-0 z-50 border-b border-border/70 bg-white/85 backdrop-blur-md supports-[backdrop-filter]:bg-white/75">

@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/select";
 import { useCreateAppointment } from "@/hooks/use-appointments";
 import { useDoctorSlots } from "@/hooks/use-doctor-slots";
+import { useCreateCheckoutSession } from "@/hooks/use-payments";
 import { ApiError } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
 import { isAccountActive } from "@/lib/auth-display";
@@ -81,6 +82,9 @@ export function DoctorAvailability({
   const { data: session, isPending: sessionPending } =
     authClient.useSession();
   const createAppointmentMutation = useCreateAppointment();
+  const checkoutMutation = useCreateCheckoutSession();
+  const isBookingInProgress =
+    createAppointmentMutation.isPending || checkoutMutation.isPending;
 
   const bookingPanelRef = useRef<HTMLDivElement>(null);
   const previousSelectedSlotIdRef = useRef<string | null>(null);
@@ -195,7 +199,7 @@ export function DoctorAvailability({
   };
 
   const handleSelectSlot = (slot: DoctorSlot) => {
-    if (!canSelectSlots || !user) {
+    if (!canSelectSlots || !user || isBookingInProgress) {
       return;
     }
 
@@ -212,7 +216,7 @@ export function DoctorAvailability({
   };
 
   const handleClearSelection = () => {
-    if (createAppointmentMutation.isPending) {
+    if (isBookingInProgress) {
       return;
     }
 
@@ -223,7 +227,7 @@ export function DoctorAvailability({
     if (
       !selectedSlot ||
       !canSelectSlots ||
-      createAppointmentMutation.isPending ||
+      isBookingInProgress ||
       submittingRef.current
     ) {
       return;
@@ -238,15 +242,29 @@ export function DoctorAvailability({
       { slotId: selectedSlot._id },
       {
         onSuccess: (appointment) => {
-          submittingRef.current = false;
-          setSlotSelection(null);
-          setBookingError(null);
-          setShowSignInLink(false);
-          toast.success(
-            "Slot reserved. Review the appointment status and hold expiry."
-          );
-          router.push(
-            `/appointments/${encodeURIComponent(appointment._id)}`
+          checkoutMutation.mutate(
+            { appointmentId: appointment._id },
+            {
+              onSuccess: (session) => {
+                submittingRef.current = false;
+                setSlotSelection(null);
+                window.location.assign(session.checkoutUrl);
+              },
+              onError: () => {
+                submittingRef.current = false;
+                setSlotSelection(null);
+                setBookingError(null);
+                setShowSignInLink(false);
+                toast.error(
+                  "Appointment reserved, but secure checkout couldn't be started. Use Pay now on the appointment page to try again."
+                );
+                router.push(
+                  `/appointments/${encodeURIComponent(
+                    appointment._id
+                  )}?checkout=failed`
+                );
+              },
+            }
           );
         },
         onError: (error) => {
@@ -493,7 +511,12 @@ export function DoctorAvailability({
                 user.name?.trim() || user.email || "Patient"
               }
               patientEmail={user.email}
-              isSubmitting={createAppointmentMutation.isPending}
+              isSubmitting={isBookingInProgress}
+              submittingLabel={
+                checkoutMutation.isPending
+                  ? "Opening secure checkout..."
+                  : "Reserving slot..."
+              }
               errorMessage={bookingError}
               showSignInLink={showSignInLink}
               loginHref={loginHref}
