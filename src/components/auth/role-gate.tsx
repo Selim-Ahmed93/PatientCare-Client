@@ -35,6 +35,10 @@ function getRoleDestination(role: string | null | undefined): RoleDestination {
     return { href: "/operator/slots", label: "Manage slots" };
   }
 
+  if (normalized === "ADMIN") {
+    return { href: "/admin", label: "Go to admin dashboard" };
+  }
+
   return { href: "/", label: "Back to home" };
 }
 

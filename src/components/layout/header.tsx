@@ -52,7 +52,9 @@ export function Header() {
         ]
       : normalizedRole === "OPERATOR"
         ? [{ label: "Manage Slots", href: "/operator/slots" }]
-        : [];
+        : normalizedRole === "ADMIN"
+          ? [{ label: "Admin Dashboard", href: "/admin" }]
+          : [];
   const navigationItems = [...mainNavItems, ...accountNavItems];
 
   return (
