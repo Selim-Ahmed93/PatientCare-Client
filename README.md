@@ -53,10 +53,10 @@ frontend/
 2. Create `frontend/.env.local` (or `.env`) from `.env.example`:
 
    ```bash
-   NEXT_PUBLIC_API_URL=http://localhost:5000
+   BACKEND_ORIGIN=http://localhost:5000
    ```
 
-   `NEXT_PUBLIC_API_URL` is the backend origin, optionally including `/api/v1` (the REST client normalizes either form). If omitted, it defaults to `http://localhost:5000`. Next.js embeds `NEXT_PUBLIC_*` values in browser code at build time, so set it before building for deployment.
+   `BACKEND_ORIGIN` is the server-only backend origin used by the Next.js proxy route handlers. Browser auth and REST requests use same-origin `/api/auth/*` and `/api/v1/*` paths, and never need the backend origin in client code.
 
 3. Start the development server:
 
@@ -81,9 +81,9 @@ There is no frontend test framework or test script configured.
 
 | Variable | Required | Purpose / default |
 | --- | --- | --- |
-| `NEXT_PUBLIC_API_URL` | No | Backend origin used by REST calls and BetterAuth. Defaults to `http://localhost:5000`. The REST client appends `/api/v1` if absent; the auth client removes a trailing `/api/v1` before using BetterAuth's `/api/auth` base path. Value is exposed to the browser and embedded at build time. |
+| `BACKEND_ORIGIN` | Yes | Server-only backend origin used by the Next.js route handlers that proxy `/api/auth/*` and `/api/v1/*`. Must be an HTTP(S) origin without a path. Not exposed to browser code. |
 
-Only `NEXT_PUBLIC_*` values are exposed to browser code. Never place `MONGODB_URI`, `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `GEMINI_API_KEY`, AWS secret keys, or other backend secrets in frontend environment files.
+Only `NEXT_PUBLIC_*` values are exposed to browser code. Never place `MONGODB_URI`, `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `GEMINI_API_KEY`, AWS secret keys, or other backend secrets in frontend environment files. The same-origin proxy forwards session cookies and auth headers without exposing backend credentials to the browser.
 
 ## API client, authentication, and data fetching
 
@@ -91,8 +91,8 @@ Only `NEXT_PUBLIC_*` values are exposed to browser code. Never place `MONGODB_UR
 
 `src/lib/api-client.ts` provides `apiFetch`:
 
-- Normalizes `NEXT_PUBLIC_API_URL` (removes trailing slashes, appends `/api/v1` unless already present).
-- Sends JSON bodies with `Accept: application/json` and `credentials: "include"` so BetterAuth session cookies are sent cross-origin.
+- Calls same-origin `/api/v1` paths served by the Next.js proxy Route Handler.
+- Sends JSON bodies with `Accept: application/json` and `credentials: "include"` so the first-party BetterAuth session cookie is included.
 - Defaults to a 10-second timeout; timeouts throw `ApiError` with status `408`, network failures status `0`, and non-2xx responses use the backend's `message` when present.
 - AI chat uses a 60-second timeout.
 
@@ -100,7 +100,7 @@ Only `NEXT_PUBLIC_*` values are exposed to browser code. Never place `MONGODB_UR
 
 ### Auth client and session
 
-`src/lib/auth-client.ts` creates the BetterAuth React client with `baseURL` from `NEXT_PUBLIC_API_URL` (stripping `/api/v1`), `basePath: "/api/auth"`, and `credentials: "include"`. It infers the custom user fields `role`, `status`, `phone`, and `bio` (role/status are read-only from public input). The header uses `authClient.useSession()` to show account state and sign-out.
+`src/lib/auth-client.ts` creates the BetterAuth React client with the current frontend origin as `baseURL`, `basePath: "/api/auth"`, and `credentials: "include"`. The Next.js Route Handler at `/api/auth/*` proxies requests to `BACKEND_ORIGIN`. It infers the custom user fields `role`, `status`, `phone`, and `bio` (role/status are read-only from public input). The header uses `authClient.useSession()` to show account state and sign-out.
 
 - Login uses BetterAuth email/password and Google sign-in. Inactive/suspended accounts are signed out and refused by the login form. Already signed-in users see a notice instead of the form.
 - Registration creates a normal `USER` / `ACTIVE` account; no role selection is exposed.
@@ -196,11 +196,11 @@ No test results or deployment verification are recorded in this repository.
 No production frontend/backend URLs or credentials are stored in this repository; use placeholders such as `https://<frontend-domain>` and `https://<backend-domain>` in deployment configuration.
 
 1. Deploy `frontend/` to a Next.js-compatible host (for example Vercel or a Node host running `npm run build` then `npm run start`).
-2. Set `NEXT_PUBLIC_API_URL=https://<backend-domain>` before building, since Next.js embeds it at build time.
-3. Use HTTPS for both frontend and backend so cross-origin cookie-based BetterAuth sessions work.
-4. Set the backend `FRONTEND_URL` to the exact deployed frontend origin (`https://<frontend-domain>`); CORS, BetterAuth trusted origin, and Stripe success/cancel redirects depend on it. Update Google OAuth and `BETTER_AUTH_URL` configuration for the deployed backend origin.
+2. Set `BACKEND_ORIGIN=https://<backend-domain>` in the frontend deployment's server environment.
+3. Use HTTPS for the frontend so first-party production cookies remain `Secure`.
+4. Set the backend `FRONTEND_URL` to the exact deployed frontend origin (`https://<frontend-domain>`); CORS, BetterAuth trusted origin, and Stripe success/cancel redirects depend on it. Set `BETTER_AUTH_URL` and the Google OAuth callback to the frontend origin so auth redirects go through the same-origin proxy.
 5. Update `siteConfig.url` in `src/config/site.ts` from the localhost value to the production frontend origin.
-6. After deployment, verify registration/login in a browser (cross-origin cookies), doctor catalog and booking, Stripe redirects to `/payment/success` and `/payment/cancel`, payment status updates from verified Stripe webhooks and the synchronous admin refund flow, operator slots, and admin pages.
+6. After deployment, verify registration/login in a browser (first-party cookies through the same-origin proxy), doctor catalog and booking, Stripe redirects to `/payment/success` and `/payment/cancel`, payment status updates from verified Stripe webhooks and the synchronous admin refund flow, operator slots, and admin pages.
 
 ## Known frontend gaps / limitations
 

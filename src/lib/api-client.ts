@@ -1,5 +1,4 @@
 const API_PREFIX = "/api/v1";
-const DEFAULT_API_BASE_URL = "http://localhost:5000";
 const DEFAULT_TIMEOUT_MS = 10_000;
 
 export class ApiError extends Error {
@@ -14,17 +13,7 @@ export class ApiError extends Error {
   }
 }
 
-function resolveApiBaseUrl(): string {
-  const configured =
-    process.env.NEXT_PUBLIC_API_URL?.trim() || DEFAULT_API_BASE_URL;
-  const normalized = configured.replace(/\/+$/, "");
-
-  return normalized.endsWith(API_PREFIX)
-    ? normalized
-    : `${normalized}${API_PREFIX}`;
-}
-
-export const API_BASE_URL = resolveApiBaseUrl();
+export const API_BASE_URL = API_PREFIX;
 
 function extractErrorMessage(payload: unknown, fallback: string): string {
   if (payload && typeof payload === "object" && "message" in payload) {
