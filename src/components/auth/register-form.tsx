@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { useForm } from "react-hook-form";
@@ -33,7 +33,6 @@ import {
 } from "@/lib/auth-validation";
 
 export function RegisterForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTo = getSafeRedirectPath(searchParams.get("redirect"));
 
@@ -92,8 +91,7 @@ export function RegisterForm() {
 
       setCompletedAuth(true);
       toast.success("Your PatientCare account is ready.");
-      router.replace(redirectTo);
-      router.refresh();
+      window.location.assign(redirectTo);
     } catch (error) {
       setFormError(getAuthErrorMessage(error, "register"));
     }
